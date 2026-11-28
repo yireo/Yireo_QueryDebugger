@@ -11,8 +11,8 @@
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
                 <field id="max_queries" translate="label comment" type="text" sortOrder="20" showInDefault="1">
-                    <label>Maximum queries per request</label>
-                    <comment>Use 0 for no limit.</comment>
+                    <label>Maximum queries per request or process</label>
+                    <comment>Use 0 for no limit. In long-running processes like queue consumers, logging stops once the limit is reached.</comment>
                     <validate>validate-digits validate-zero-or-greater</validate>
                     <depends>
                         <field id="enabled">1</field>

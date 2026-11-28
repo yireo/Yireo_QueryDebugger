@@ -33,7 +33,7 @@
         },
         {
             "path": "dev/query_debugger/max_queries",
-            "label": "Query Debugger > Maximum queries per request",
+            "label": "Query Debugger > Maximum queries per request or process",
             "description": ""
         }
     ],

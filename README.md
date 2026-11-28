@@ -24,7 +24,7 @@ The logging is disabled by default. It only works when both conditions are met:
 bin/magento config:set dev/query_debugger/enabled 1
 ```
 
-The setting `dev/query_debugger/max_queries` (default `500`, use `0` for no limit) limits the number of queries logged per request. Line breaks within queries are replaced with spaces, so that every query takes up exactly one line.
+The setting `dev/query_debugger/max_queries` (default `500`, use `0` for no limit) limits the number of queries logged per request or process. In long-running processes (queue consumers, `cron:run`, `setup:upgrade`), logging stops for the rest of the process once the limit is reached. Line breaks within queries are replaced with spaces, so that every query takes up exactly one line.
 
 ## Warning
 - The logged queries contain the actual values used in filters: email addresses, names, addresses, password reset tokens, order data and more. Treat `var/log/query_debugger.log` as sensitive personal data: never use this module in production, never share the log file and delete it when done.
