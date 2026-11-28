@@ -25,7 +25,9 @@ class ConfigTest extends TestCase
     public function testIsEnabledInDeveloperModeWithFlag(): void
     {
         $scopeConfig = $this->createMock(ScopeConfigInterface::class);
-        $scopeConfig->method('isSetFlag')->with('dev/query_debugger/enabled')->willReturn(true);
+        $scopeConfig->expects($this->once())->method('isSetFlag')
+            ->with('dev/query_debugger/enabled')
+            ->willReturn(true);
 
         $config = new Config($scopeConfig, $this->getState(State::MODE_DEVELOPER));
         $this->assertTrue($config->isEnabled());
@@ -40,14 +42,25 @@ class ConfigTest extends TestCase
         $this->assertFalse($config->isEnabled());
     }
 
+    public function testMaxQueriesIsReadFromConfigPath(): void
+    {
+        $scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $scopeConfig->expects($this->once())->method('getValue')
+            ->with('dev/query_debugger/max_queries')
+            ->willReturn('42');
+
+        $config = new Config($scopeConfig, $this->getState(State::MODE_DEVELOPER));
+        $this->assertSame(42, $config->getMaxQueries());
+    }
+
     public function testMaxQueriesIsNeverNegative(): void
     {
-        foreach (['25' => 25, '-3' => 0, '' => 0] as $value => $expected) {
+        foreach (['25' => 25, '-3' => 0, '' => 0, '0' => 0, 'abc' => 0] as $value => $expected) {
             $scopeConfig = $this->createMock(ScopeConfigInterface::class);
             $scopeConfig->method('getValue')->willReturn((string)$value);
 
             $config = new Config($scopeConfig, $this->getState(State::MODE_DEVELOPER));
-            $this->assertEquals($expected, $config->getMaxQueries());
+            $this->assertSame($expected, $config->getMaxQueries());
         }
     }
 
