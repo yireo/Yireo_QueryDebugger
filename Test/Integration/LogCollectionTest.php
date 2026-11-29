@@ -134,12 +134,14 @@ class LogCollectionTest extends TestCase
         $collection = Bootstrap::getObjectManager()->create(StoreCollection::class);
         $collection->addFieldToFilter('code', $marker);
         $collection->setOrder('code', 'ASC');
+        $collection->setPageSize(1);
         $collection->load();
         $collection->load();
 
         $lines = $this->getLogLines($marker);
         $this->assertCount(1, $lines, 'A collection is logged once, even when load() is called twice');
         $this->assertStringContainsString('ORDER BY', $lines[0]);
+        $this->assertStringContainsString('LIMIT 1', $lines[0], 'The rendered LIMIT is on the same line');
 
         foreach (['system.log', 'debug.log'] as $otherLog) {
             $otherLogFile = BP . '/var/log/' . $otherLog;
