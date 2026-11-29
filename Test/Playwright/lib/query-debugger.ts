@@ -1,6 +1,6 @@
 import {test, expect, Page} from '@playwright/test';
 import {spawnSync} from 'child_process';
-import {existsSync, mkdirSync, readFileSync, rmSync, statSync} from 'fs';
+import {existsSync, mkdirSync, rmSync, statSync} from 'fs';
 import {tmpdir} from 'os';
 import {join} from 'path';
 
@@ -103,29 +103,37 @@ export async function configure(page: Page, theme: string, config: QueryDebugger
 }
 
 /**
- * Read the log through `docker exec` when PHP lives in another container (PHP_CONTAINER, GitHub Actions),
- * otherwise directly (Hersir, where the Playwright container shares the Magento volume)
+ * Run a shell script in the Magento root: Through `docker exec` when PHP lives in another container
+ * (PHP_CONTAINER, GitHub Actions), otherwise directly (Hersir, where the Playwright container shares the Magento volume)
  */
-function readLogFile(): string {
-    const magentoRoot = env('MAGENTO_ROOT') || '/tmp/magento';
+function runInMagentoRoot(script: string): string {
     const phpContainer = env('PHP_CONTAINER');
-
-    if (phpContainer) {
-        const result = spawnSync('docker', ['exec', '-w', '/tmp/magento', phpContainer, 'sh', '-c', `cat ${LOG_FILE} 2>/dev/null || true`], {
-            encoding: 'utf8',
-            maxBuffer: 256 * 1024 * 1024,
-        });
-        if (result.error) {
-            throw result.error;
-        }
-
-        return result.stdout ?? '';
+    const magentoRoot = phpContainer ? '/tmp/magento' : (env('MAGENTO_ROOT') || '/tmp/magento');
+    if (!phpContainer) {
+        test.skip(!existsSync(join(magentoRoot, 'bin/magento')), `No Magento root found in "${magentoRoot}": set MAGENTO_ROOT or PHP_CONTAINER`);
     }
 
-    const file = join(magentoRoot, LOG_FILE);
-    test.skip(!existsSync(join(magentoRoot, 'bin/magento')), `No Magento root found in "${magentoRoot}": set MAGENTO_ROOT or PHP_CONTAINER`);
+    const options = {encoding: 'utf8' as const, maxBuffer: 256 * 1024 * 1024};
+    const result = phpContainer
+        ? spawnSync('docker', ['exec', '-w', magentoRoot, phpContainer, 'sh', '-c', script], options)
+        : spawnSync('sh', ['-c', script], {...options, cwd: magentoRoot});
+    if (result.error) {
+        throw result.error;
+    }
 
-    return existsSync(file) ? readFileSync(file, 'utf8') : '';
+    expect(result.status, `${script}: ${result.stderr}`).toBe(0);
+    return result.stdout ?? '';
+}
+
+function readLogFile(): string {
+    return runInMagentoRoot(`cat ${LOG_FILE} 2>/dev/null || true`);
+}
+
+/**
+ * The Magento mode from app/etc/env.php: The module only logs in developer mode
+ */
+export function getMode(): string {
+    return runInMagentoRoot(`php -r 'echo (include "app/etc/env.php")["MAGE_MODE"] ?? "default";'`).trim();
 }
 
 /**

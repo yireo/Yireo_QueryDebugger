@@ -1,16 +1,17 @@
-import {test, expect, configure, withLock, loginAsAdmin, adminPath, LUMA_THEME} from '@yireo-query-debugger/query-debugger';
+import {test, expect, configure, withLock, loginAsAdmin, adminPath, getMode, LUMA_THEME} from '@yireo-query-debugger/query-debugger';
 
 const SECTION_PATH = 'admin/system_config/edit/section/dev/';
 
 test.describe('Query Debugger (Admin Panel)', function () {
     test('shows the settings in the Developer section', async function ({page}) {
+        test.skip(getMode() !== 'developer', 'The Developer section is only available in developer mode');
         await withLock(async () => {
             await configure(page, LUMA_THEME, {enabled: false}, true);
             await loginAsAdmin(page);
             await page.goto('/' + adminPath() + '/' + SECTION_PATH);
 
             const groupHeader = page.locator('#dev_query_debugger-head');
-            test.skip(await groupHeader.count() === 0, 'The Developer section is only available in developer mode');
+            await expect(groupHeader, 'Query Debugger group').toBeVisible();
             await expect(groupHeader).toContainText('Query Debugger');
             if (!(await page.locator('#dev_query_debugger_enabled').isVisible())) {
                 await groupHeader.click();
@@ -35,13 +36,14 @@ test.describe('Query Debugger (Admin Panel)', function () {
     });
 
     test('rejects a negative maximum number of queries', async function ({page}) {
+        test.skip(getMode() !== 'developer', 'The Developer section is only available in developer mode');
         await withLock(async () => {
             await configure(page, LUMA_THEME, {enabled: false}, true);
             await loginAsAdmin(page);
             await page.goto('/' + adminPath() + '/' + SECTION_PATH);
 
             const groupHeader = page.locator('#dev_query_debugger-head');
-            test.skip(await groupHeader.count() === 0, 'The Developer section is only available in developer mode');
+            await expect(groupHeader, 'Query Debugger group').toBeVisible();
             if (!(await page.locator('#dev_query_debugger_enabled').isVisible())) {
                 await groupHeader.click();
             }

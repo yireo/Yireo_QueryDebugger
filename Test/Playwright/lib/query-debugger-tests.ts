@@ -7,8 +7,12 @@ import {
     openPage,
     uniquePath,
     uniqueMarker,
+    getMode,
     LOG_LINE_PATTERN,
 } from './query-debugger';
+
+const skipOutsideDeveloperMode = () =>
+    test.skip(getMode() !== 'developer', 'The Query Debugger only logs in developer mode');
 
 /**
  * Shared test cases for Luma and Hyva
@@ -33,7 +37,20 @@ export function defineQueryDebuggerTests(theme: string) {
         });
     });
 
+    test('logs nothing outside developer mode, even when enabled', async function ({page}) {
+        test.skip(getMode() === 'developer', 'Only applies outside developer mode');
+        await withLock(async () => {
+            await configure(page, theme, {enabled: true, maxQueries: 0});
+            const getLines = startLogCapture();
+
+            await openPage(page, uniquePath('catalogsearch/result/?q=' + uniqueMarker()));
+
+            expect(getLines()).toEqual([]);
+        });
+    });
+
     test('logs every collection query on a single line when enabled', async function ({page}) {
+        skipOutsideDeveloperMode();
         await withLock(async () => {
             await configure(page, theme, {enabled: true, maxQueries: 0});
             const getLines = startLogCapture();
@@ -50,6 +67,7 @@ export function defineQueryDebuggerTests(theme: string) {
     });
 
     test('respects the maximum number of queries per request', async function ({page}) {
+        skipOutsideDeveloperMode();
         await withLock(async () => {
             await configure(page, theme, {enabled: true, maxQueries: 0});
             let getLines = startLogCapture();
@@ -64,26 +82,23 @@ export function defineQueryDebuggerTests(theme: string) {
         });
     });
 
-    test('keeps user input with line breaks on a single log line', async function ({page}) {
+    test('writes multi-line SQL on a single log line', async function ({page}) {
+        skipOutsideDeveloperMode();
         await withLock(async () => {
             await configure(page, theme, {enabled: true, maxQueries: 0});
-            const first = uniqueMarker();
-            const second = uniqueMarker();
             const getLines = startLogCapture();
 
-            const response = await page.request.get(
-                uniquePath('/search/ajax/suggest/?q=' + encodeURIComponent(`${first}\n${second}`)),
-                {headers: {'X-Requested-With': 'XMLHttpRequest'}}
-            );
-            expect(response.status()).toBeLessThan(400);
+            await openPage(page, uniquePath(''));
+            const response = await page.request.get(uniquePath('/customer/section/load/?sections=last-ordered-items'), {
+                headers: {'X-Requested-With': 'XMLHttpRequest'},
+            });
+            expect(response.status(), 'Status of the customer section request').toBe(200);
 
             const lines = getLines();
-            const matchingLines = lines.filter(line => line.includes(first) || line.includes(second));
-            expect(matchingLines.length, 'Log lines with the search query').toBeGreaterThan(0);
-            for (const line of matchingLines) {
-                expect(line).toMatch(LOG_LINE_PATTERN);
-                expect(line).toContain(first);
-                expect(line).toContain(second);
+            const limitLines = lines.filter(line => /\sLIMIT \d+/.test(line));
+            expect(limitLines.length, 'Log lines with a LIMIT, which Magento renders on a separate line').toBeGreaterThan(0);
+            for (const line of lines) {
+                expect(line, 'Log line').toMatch(LOG_LINE_PATTERN);
             }
         });
     });
