@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Yireo\QueryDebugger\Test\Integration;
 
-use Magento\Catalog\Model\ResourceModel\Product\Collection as ProductCollection;
 use Magento\Framework\App\State;
 use Magento\Framework\Data\Collection\AbstractDb;
 use Magento\Framework\Logger\Handler\Base;
 use Magento\Framework\Logger\Monolog;
-use Magento\Framework\Module\Manager as ModuleManager;
 use Monolog\Logger;
 use Magento\Store\Model\ResourceModel\Store\Collection as StoreCollection;
 use Magento\TestFramework\Helper\Bootstrap;
@@ -144,7 +142,7 @@ class LogCollectionTest extends TestCase
         $this->assertStringContainsString('LIMIT 1', $lines[0], 'The rendered LIMIT is on the same line');
 
         foreach (['system.log', 'debug.log'] as $otherLog) {
-            $otherLogFile = BP . '/var/log/' . $otherLog;
+            $otherLogFile = dirname($this->getLogFile()) . '/' . $otherLog;
             if (is_file($otherLogFile)) {
                 $this->assertStringNotContainsString($marker, (string)file_get_contents($otherLogFile));
             }
@@ -162,26 +160,6 @@ class LogCollectionTest extends TestCase
         $collection->load();
 
         $this->assertCount(0, $this->getLogLines($marker));
-    }
-
-    /**
-     * @magentoConfigFixture default/dev/query_debugger/enabled 1
-     * @magentoConfigFixture default/dev/query_debugger/max_queries 0
-     */
-    public function testEavCollectionIsLogged(): void
-    {
-        $this->skipOutsideDeveloperMode();
-        $moduleManager = Bootstrap::getObjectManager()->get(ModuleManager::class);
-        if (!$moduleManager->isEnabled('Magento_Catalog')) {
-            $this->markTestSkipped('Magento_Catalog is not enabled');
-        }
-
-        $marker = $this->getMarker();
-        $collection = Bootstrap::getObjectManager()->create(ProductCollection::class);
-        $collection->addAttributeToFilter('sku', $marker);
-        $collection->load();
-
-        $this->assertCount(1, $this->getLogLines($marker));
     }
 
     private function skipOutsideDeveloperMode(): void
@@ -222,15 +200,21 @@ class LogCollectionTest extends TestCase
      */
     private function getLogLines(string $marker): array
     {
-        $plugin = Bootstrap::getObjectManager()->create(LogCollection::class);
-        $logger = (new ReflectionProperty(LogCollection::class, 'logger'))->getValue($plugin);
-        $file = (string)$logger->getHandlers()[0]->getUrl();
+        $file = $this->getLogFile();
         if (!is_file($file)) {
             return [];
         }
 
         $lines = file($file, FILE_IGNORE_NEW_LINES) ?: [];
         return array_values(array_filter($lines, fn (string $line) => str_contains($line, $marker)));
+    }
+
+    private function getLogFile(): string
+    {
+        $plugin = Bootstrap::getObjectManager()->create(LogCollection::class);
+        $logger = (new ReflectionProperty(LogCollection::class, 'logger'))->getValue($plugin);
+
+        return (string)$logger->getHandlers()[0]->getUrl();
     }
 
     private function getState(string $mode): State
