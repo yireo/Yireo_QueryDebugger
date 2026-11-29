@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Yireo\QueryDebugger\Test\Integration;
 
+use Magento\Catalog\Model\ResourceModel\Product\Collection as ProductCollection;
 use Magento\Framework\App\State;
 use Magento\Framework\Data\Collection\AbstractDb;
 use Magento\Framework\Logger\Handler\Base;
 use Magento\Framework\Logger\Monolog;
+use Magento\Framework\Module\Manager as ModuleManager;
 use Monolog\Logger;
 use Magento\Store\Model\ResourceModel\Store\Collection as StoreCollection;
 use Magento\TestFramework\Helper\Bootstrap;
@@ -59,16 +61,11 @@ class LogCollectionTest extends TestCase
      */
     public function testRealCollectionQueryIsLoggedInDeveloperMode(): void
     {
-        $objectManager = Bootstrap::getObjectManager();
-        $config = $objectManager->create(Config::class, [
-            'appState' => $this->getState(State::MODE_DEVELOPER),
-        ]);
         $handler = new TestHandler();
-        $logger = new Monolog('test', [$handler]);
-        $plugin = $objectManager->create(LogCollection::class, ['config' => $config, 'logger' => $logger]);
+        $plugin = $this->createPlugin($handler, State::MODE_DEVELOPER);
 
-        $collection = $objectManager->create(StoreCollection::class);
-        $plugin->beforeLoad($collection);
+        $collection = Bootstrap::getObjectManager()->create(StoreCollection::class);
+        $this->load($plugin, $collection);
 
         $this->assertCount(1, $handler->getRecords());
         $this->assertStringContainsString('store', $handler->getRecords()[0]['message']);
@@ -79,19 +76,156 @@ class LogCollectionTest extends TestCase
      */
     public function testNothingIsLoggedInProductionMode(): void
     {
+        $handler = new TestHandler();
+        $plugin = $this->createPlugin($handler, State::MODE_PRODUCTION);
+
+        $this->load($plugin, Bootstrap::getObjectManager()->create(StoreCollection::class));
+
+        $this->assertCount(0, $handler->getRecords());
+    }
+
+    /**
+     * @magentoConfigFixture default/dev/query_debugger/enabled 1
+     */
+    public function testLoggedQueryContainsRenderedOrderAndLimit(): void
+    {
+        $handler = new TestHandler();
+        $plugin = $this->createPlugin($handler, State::MODE_DEVELOPER);
+
+        $collection = Bootstrap::getObjectManager()->create(StoreCollection::class);
+        $collection->setOrder('code', 'ASC');
+        $collection->setPageSize(1);
+        $this->load($plugin, $collection);
+
+        $this->assertCount(1, $handler->getRecords());
+        $message = $handler->getRecords()[0]['message'];
+        $this->assertStringContainsString('ORDER BY', $message);
+        $this->assertStringContainsString('LIMIT 1', $message);
+        $this->assertSame($message, (string)$collection->getSelectSql(true));
+    }
+
+    /**
+     * @magentoConfigFixture default/dev/query_debugger/enabled 1
+     * @magentoConfigFixture default/dev/query_debugger/max_queries 2
+     */
+    public function testMaximumNumberOfQueriesIsRespected(): void
+    {
+        $handler = new TestHandler();
+        $plugin = $this->createPlugin($handler, State::MODE_DEVELOPER);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->load($plugin, Bootstrap::getObjectManager()->create(StoreCollection::class));
+        }
+
+        $this->assertCount(2, $handler->getRecords());
+    }
+
+    /**
+     * @magentoConfigFixture default/dev/query_debugger/enabled 1
+     * @magentoConfigFixture default/dev/query_debugger/max_queries 0
+     */
+    public function testInterceptedLoadIsWrittenToLogFile(): void
+    {
+        $this->skipOutsideDeveloperMode();
+        $marker = $this->getMarker();
+        $collection = Bootstrap::getObjectManager()->create(StoreCollection::class);
+        $collection->addFieldToFilter('code', $marker);
+        $collection->setOrder('code', 'ASC');
+        $collection->load();
+        $collection->load();
+
+        $lines = $this->getLogLines($marker);
+        $this->assertCount(1, $lines, 'A collection is logged once, even when load() is called twice');
+        $this->assertStringContainsString('ORDER BY', $lines[0]);
+
+        foreach (['system.log', 'debug.log'] as $otherLog) {
+            $otherLogFile = BP . '/var/log/' . $otherLog;
+            if (is_file($otherLogFile)) {
+                $this->assertStringNotContainsString($marker, (string)file_get_contents($otherLogFile));
+            }
+        }
+    }
+
+    /**
+     * @magentoConfigFixture default/dev/query_debugger/enabled 0
+     */
+    public function testInterceptedLoadIsNotWrittenToLogFileWhenDisabled(): void
+    {
+        $marker = $this->getMarker();
+        $collection = Bootstrap::getObjectManager()->create(StoreCollection::class);
+        $collection->addFieldToFilter('code', $marker);
+        $collection->load();
+
+        $this->assertCount(0, $this->getLogLines($marker));
+    }
+
+    /**
+     * @magentoConfigFixture default/dev/query_debugger/enabled 1
+     * @magentoConfigFixture default/dev/query_debugger/max_queries 0
+     */
+    public function testEavCollectionIsLogged(): void
+    {
+        $this->skipOutsideDeveloperMode();
+        $moduleManager = Bootstrap::getObjectManager()->get(ModuleManager::class);
+        if (!$moduleManager->isEnabled('Magento_Catalog')) {
+            $this->markTestSkipped('Magento_Catalog is not enabled');
+        }
+
+        $marker = $this->getMarker();
+        $collection = Bootstrap::getObjectManager()->create(ProductCollection::class);
+        $collection->addAttributeToFilter('sku', $marker);
+        $collection->load();
+
+        $this->assertCount(1, $this->getLogLines($marker));
+    }
+
+    private function skipOutsideDeveloperMode(): void
+    {
+        $mode = Bootstrap::getObjectManager()->get(State::class)->getMode();
+        if ($mode !== State::MODE_DEVELOPER) {
+            $this->markTestSkipped('Integration tests are not running in developer mode');
+        }
+    }
+
+    private function createPlugin(TestHandler $handler, string $mode): LogCollection
+    {
         $objectManager = Bootstrap::getObjectManager();
         $config = $objectManager->create(Config::class, [
-            'appState' => $this->getState(State::MODE_PRODUCTION),
+            'appState' => $this->getState($mode),
         ]);
-        $handler = new TestHandler();
-        $plugin = $objectManager->create(LogCollection::class, [
+
+        return $objectManager->create(LogCollection::class, [
             'config' => $config,
             'logger' => new Monolog('test', [$handler]),
         ]);
+    }
 
-        $plugin->beforeLoad($objectManager->create(StoreCollection::class));
+    private function load(LogCollection $plugin, AbstractDb $collection): void
+    {
+        $plugin->beforeLoad($collection);
+        $collection->load();
+        $plugin->afterLoad($collection, $collection);
+    }
 
-        $this->assertCount(0, $handler->getRecords());
+    private function getMarker(): string
+    {
+        return 'qd_marker_' . bin2hex(random_bytes(6));
+    }
+
+    /**
+     * @return string[]
+     */
+    private function getLogLines(string $marker): array
+    {
+        $plugin = Bootstrap::getObjectManager()->create(LogCollection::class);
+        $logger = (new ReflectionProperty(LogCollection::class, 'logger'))->getValue($plugin);
+        $file = (string)$logger->getHandlers()[0]->getUrl();
+        if (!is_file($file)) {
+            return [];
+        }
+
+        $lines = file($file, FILE_IGNORE_NEW_LINES) ?: [];
+        return array_values(array_filter($lines, fn (string $line) => str_contains($line, $marker)));
     }
 
     private function getState(string $mode): State
