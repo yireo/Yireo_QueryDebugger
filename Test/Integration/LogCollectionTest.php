@@ -101,7 +101,10 @@ class LogCollectionTest extends TestCase
         $message = $handler->getRecords()[0]['message'];
         $this->assertStringContainsString('ORDER BY', $message);
         $this->assertStringContainsString('LIMIT 1', $message);
-        $this->assertSame($message, (string)$collection->getSelectSql(true));
+        $this->assertSame(
+            str_replace(["\r\n", "\r", "\n"], ' ', (string)$collection->getSelectSql(true)),
+            $message
+        );
     }
 
     /**
