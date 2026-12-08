@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 08 December 2026
+### Fixed
+- Logged collection queries now match the executed SQL, including filters, sort orders, limits and joins added just before loading
+
+### Changed
+- The `dev/query_debugger/max_queries` setting is now documented and labelled as a limit per request or process: in long-running processes (queue consumers, cron, setup:upgrade) logging stops once the limit is reached
+
 ## [1.0.0] - 27 November 2026
 ### Added
 - Setting `dev/query_debugger/max_queries` to limit the number of queries logged per request

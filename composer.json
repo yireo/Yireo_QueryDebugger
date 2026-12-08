@@ -1,6 +1,6 @@
 {
     "name": "yireo/module-query-debugger",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "Development only: Log the SQL queries of Magento 2 collections to var/log/query_debugger.log",
     "type": "magento2-module",
     "require": {
