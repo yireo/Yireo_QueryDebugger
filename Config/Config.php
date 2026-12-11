@@ -21,11 +21,14 @@ class Config
             return false;
         }
 
-        return $this->scopeConfig->isSetFlag('dev/query_debugger/enabled');
+        return $this->scopeConfig->isSetFlag('dev/query_debugger/enabled', ScopeConfigInterface::SCOPE_TYPE_DEFAULT);
     }
 
     public function getMaxQueries(): int
     {
-        return max(0, (int)$this->scopeConfig->getValue('dev/query_debugger/max_queries'));
+        return max(0, (int)$this->scopeConfig->getValue(
+            'dev/query_debugger/max_queries',
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        ));
     }
 }
